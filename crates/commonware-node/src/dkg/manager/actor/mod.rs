@@ -1455,7 +1455,7 @@ impl Metrics {
     }
 }
 
-/// A wrapper around [`marshal::ingress::mailbox::AncestorStream`] wrapped in
+/// A wrapper around [`marshal::ancestry::AncestorStream`] wrapped in
 /// an option to make it easier to work with select macros.
 ///
 /// Invariants: if the inner stream is set, then the matching original request

@@ -60,7 +60,7 @@ const BUFFER_POOL_PAGE_SIZE: NonZeroU16 = NZU16!(4_096); // 4KB
 const BUFFER_POOL_CAPACITY: NonZeroUsize = NZUsize!(8_192); // 32MB
 const MAX_REPAIR: NonZeroUsize = NZUsize!(20);
 
-// Prevents the marshal from delivering concurrent blocks.
+// Ensure the marshal delivers blocks sequentially.
 const MAX_PENDING_ACKS: NonZeroUsize = NZUsize!(1);
 
 /// Settings for [`Engine`].
