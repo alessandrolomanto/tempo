@@ -6,7 +6,6 @@ use commonware_codec::{Encode as _, EncodeSize, Read, ReadExt as _, Write};
 use commonware_consensus::{
     Heightable as _,
     marshal::{self, Update},
-    simplex::scheme::bls12381_threshold::vrf::Scheme,
     types::{Epoch, EpochPhase, Epocher as _, FixedEpocher, Height},
 };
 use commonware_cryptography::{
@@ -1463,7 +1462,7 @@ impl Metrics {
 /// is also set.
 struct AncestorStream {
     pending_request: Option<(Span, GetDkgOutcome)>,
-    inner: Option<marshal::ingress::mailbox::AncestorStream<Scheme<PublicKey, MinSig>, Block>>,
+    inner: Option<marshal::ancestry::AncestorStream<crate::alias::marshal::Mailbox, Block>>,
 }
 
 impl AncestorStream {
@@ -1482,7 +1481,7 @@ impl AncestorStream {
     fn set(
         &mut self,
         pending_request: (Span, GetDkgOutcome),
-        stream: marshal::ingress::mailbox::AncestorStream<Scheme<PublicKey, MinSig>, Block>,
+        stream: marshal::ancestry::AncestorStream<crate::alias::marshal::Mailbox, Block>,
     ) {
         self.pending_request.replace(pending_request);
         self.inner.replace(stream);
