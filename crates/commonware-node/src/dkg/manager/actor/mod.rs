@@ -722,11 +722,6 @@ where
 
             let player_outcome = player_state.take().and_then(|player| {
                 info!("we were a player in the ceremony; finalizing share");
-                // NOTE: this method will panic if the player lost state. There
-                // is a strong assumption that if the player ACKed shares (so
-                // that they are not revealed), that it must have the shares
-                // available. Upon restart, the shares must be replayed against
-                // the player state.
                 match player.finalize(logs.clone(), &Sequential) {
                     Ok((new_output, new_share)) => {
                         info!("local DKG ceremony was a success");
@@ -1123,11 +1118,6 @@ where
             let (output, share) = {
                 let player_outcome = player_state.and_then(|player| {
                     info!("we were a player in the ceremony; finalizing share");
-                    // NOTE: this method will panic if the player lost state. There
-                    // is a strong assumption that if the player ACKed shares (so
-                    // that they are not revealed), that it must have the shares
-                    // available. Upon restart, the shares must be replayed against
-                    // the player state.
                     match player.finalize(logs.clone(), &Sequential) {
                         Ok((new_output, new_share)) => {
                             info!("local DKG ceremony was a success");
