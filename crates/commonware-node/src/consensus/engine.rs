@@ -41,8 +41,6 @@ use crate::{
     peer_manager, subblocks,
 };
 
-use super::block::Block;
-
 // A bunch of constants to configure commonwarexyz singletons and copied over form alto.
 
 /// To better support peers near tip during network instability, we multiply
@@ -273,7 +271,7 @@ where
         )
         .await;
 
-        let (peer_manager, mut peer_manager_mailbox) = peer_manager::init(
+        let (peer_manager, peer_manager_mailbox) = peer_manager::init(
             context.with_label("peer_manager"),
             peer_manager::Config {
                 execution_node: execution_node.clone(),
@@ -283,17 +281,11 @@ where
             },
         );
 
-        let (broadcast, broadcast_mailbox) = buffered::Engine::new(
-            context.with_label("broadcast"),
-            buffered::Config {
-                public_key: self.signer.public_key(),
-                mailbox_size: self.mailbox_size,
-                deque_size: self.deque_size,
-                priority: true,
-                codec_config: (),
-                peer_set_subscription: peer_manager_mailbox.subscribe().await,
-            },
-        );
+        // The broadcast engine is created in run() after the peer_manager
+        // actor starts, so we can obtain a live peer_set_subscription.
+        let broadcast_public_key = self.signer.public_key();
+        let broadcast_mailbox_size = self.mailbox_size;
+        let broadcast_deque_size = self.deque_size;
 
         // XXX: All hard-coded values here are the same as prior to commonware
         // making the resolver configurable in
@@ -396,8 +388,9 @@ where
         Ok(Engine {
             context: ContextCell::new(context),
 
-            broadcast,
-            broadcast_mailbox,
+            broadcast_public_key,
+            broadcast_mailbox_size,
+            broadcast_deque_size,
 
             dkg_manager,
             dkg_manager_mailbox,
@@ -440,10 +433,11 @@ where
 {
     context: ContextCell<TContext>,
 
-    /// broadcasts messages to and caches messages from untrusted peers.
-    // XXX: alto calls this `buffered`. That's confusing. We call it `broadcast`.
-    broadcast: buffered::Engine<TContext, PublicKey, Block>,
-    broadcast_mailbox: buffered::Mailbox<PublicKey, Block>,
+    /// Config for the broadcast engine, created in run() after peer_manager
+    /// starts so we can obtain a live peer_set_subscription.
+    broadcast_public_key: PublicKey,
+    broadcast_mailbox_size: usize,
+    broadcast_deque_size: usize,
 
     dkg_manager: dkg::manager::Actor<TContext>,
     dkg_manager_mailbox: dkg::manager::Mailbox,
@@ -578,7 +572,23 @@ where
     ) -> eyre::Result<()> {
         let peer_manager = self.peer_manager.start();
 
-        let broadcast = self.broadcast.start(broadcast_channel);
+        // Requires the peer_manager actor to be started so we can subscribe
+        // for peer set updates. Thus we create the engine here rather than try_init().
+        let (broadcast_engine, broadcast_mailbox) = buffered::Engine::new(
+            self.context.with_label("broadcast"),
+            buffered::Config {
+                public_key: self.broadcast_public_key,
+                mailbox_size: self.broadcast_mailbox_size,
+                deque_size: self.broadcast_deque_size,
+                priority: true,
+                codec_config: (),
+                peer_set_subscription: self.peer_manager_mailbox.clone().subscribe().await,
+            },
+        );
+
+        // Start broadcast (buffer) before marshal, following alto's pattern:
+        // the marshal needs the broadcast mailbox to relay blocks.
+        let broadcast = broadcast_engine.start(broadcast_channel);
         let resolver =
             marshal::resolver::p2p::init(&self.context, self.resolver_config, marshal_channel);
 
@@ -593,7 +603,7 @@ where
                     Reporters::from((self.dkg_manager_mailbox.clone(), self.peer_manager_mailbox)),
                 )),
             )),
-            self.broadcast_mailbox,
+            broadcast_mailbox,
             resolver,
         );
 
