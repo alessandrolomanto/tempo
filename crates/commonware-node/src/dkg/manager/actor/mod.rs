@@ -1278,7 +1278,6 @@ where
             .wrap_err("the boundary header did not contain the on-chain DKG outcome")?;
 
     let all_validators = validators::read_from_contract_at_height(0, node, newest_height)
-        .await
         .wrap_err_with(|| {
             format!("failed reading validator config from block height `{newest_height}`")
         })?;

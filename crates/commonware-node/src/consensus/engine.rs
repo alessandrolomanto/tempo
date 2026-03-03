@@ -566,8 +566,6 @@ where
     ) -> eyre::Result<()> {
         let peer_manager = self.peer_manager.start();
 
-        tracing::error!("started peer manager");
-
         // Requires the peer_manager actor to be started so we can subscribe
         // for peer set updates. Thus we create the engine here rather than try_init().
         let (broadcast_engine, broadcast_mailbox) = buffered::Engine::new(
@@ -582,8 +580,6 @@ where
             },
         );
 
-        tracing::error!("started broadcast engine");
-
         // Start broadcast (buffer) before marshal:
         // the marshal actor needs the broadcast mailbox to relay blocks.
         let broadcast = broadcast_engine.start(broadcast_channel);
@@ -592,11 +588,7 @@ where
 
         let application = self.application.start(self.dkg_manager_mailbox.clone());
 
-        tracing::error!("started application");
-
         let executor = self.executor.start();
-
-        tracing::error!("started executor actor");
 
         let marshal = self.marshal.start(
             Reporters::from((
