@@ -586,8 +586,8 @@ where
             },
         );
 
-        // Start broadcast (buffer) before marshal, following alto's pattern:
-        // the marshal needs the broadcast mailbox to relay blocks.
+        // Start broadcast (buffer) before marshal:
+        // the marshal actor needs the broadcast mailbox to relay blocks.
         let broadcast = broadcast_engine.start(broadcast_channel);
         let resolver =
             marshal::resolver::p2p::init(&self.context, self.resolver_config, marshal_channel);

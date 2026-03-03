@@ -2,7 +2,7 @@
 
 pub(crate) mod marshal {
     use commonware_consensus::{
-        marshal::{self, standard::Standard},
+        marshal::{core, standard::Standard},
         simplex::{scheme::bls12381_threshold::vrf::Scheme, types::Finalization},
         types::FixedEpocher,
     };
@@ -13,7 +13,7 @@ pub(crate) mod marshal {
 
     use crate::consensus::{Digest, block::Block};
 
-    pub(crate) type Actor<TContext> = marshal::core::Actor<
+    pub(crate) type Actor<TContext> = core::Actor<
         TContext,
         Standard<Block>,
         crate::epoch::SchemeProvider,
@@ -24,5 +24,5 @@ pub(crate) mod marshal {
         Exact,
     >;
 
-    pub(crate) type Mailbox = marshal::core::Mailbox<Scheme<PublicKey, MinSig>, Standard<Block>>;
+    pub(crate) type Mailbox = core::Mailbox<Scheme<PublicKey, MinSig>, Standard<Block>>;
 }
