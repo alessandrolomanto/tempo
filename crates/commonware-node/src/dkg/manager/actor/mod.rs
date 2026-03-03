@@ -720,27 +720,42 @@ where
                 .map(|(k, v)| (k.clone(), v.clone()))
                 .collect::<BTreeMap<_, _>>();
 
-            if let Some(player_state) = player_state.take() {
+            let player_outcome = player_state.take().and_then(|player| {
                 info!("we were a player in the ceremony; finalizing share");
                 // NOTE: this method will panic if the player lost state. There
                 // is a strong assumption that if the player ACKed shares (so
                 // that they are not revealed), that it must have the shares
                 // available. Upon restart, the shares must be replayed against
                 // the player state.
-                match player_state.finalize(logs, &Sequential) {
+                match player.finalize(logs.clone(), &Sequential) {
                     Ok((new_output, new_share)) => {
                         info!("local DKG ceremony was a success");
-                        (new_output, state::ShareState::Plaintext(Some(new_share)))
+                        Some((new_output, state::ShareState::Plaintext(Some(new_share))))
+                    }
+                    Err(
+                        reason
+                        @ commonware_cryptography::bls12381::dkg::Error::MissingPlayerDealing,
+                    ) => {
+                        warn!(
+                            reason = %eyre::Report::new(reason),
+                            "missing critical DKG state to reconstruct a share in this epoch; has \
+                            consensus state been deleted or a node with the same identity started \
+                            without consensus state? Finalizing the current round as an observer \
+                            and will not have a share in the next epoch"
+                        );
+                        None
                     }
                     Err(error) => {
                         warn!(
                             error = %eyre::Report::new(error),
                             "local DKG ceremony was a failure",
                         );
-                        (state.output.clone(), state.share.clone())
+                        Some((state.output.clone(), state.share.clone()))
                     }
                 }
-            } else {
+            });
+
+            player_outcome.unwrap_or_else(move || {
                 match observe::<_, _, N3f1>(round.info().clone(), logs, &Sequential) {
                     Ok(output) => {
                         info!("local DKG ceremony was a success");
@@ -754,7 +769,7 @@ where
                         (state.output.clone(), state.share.clone())
                     }
                 }
-            }
+            })
         };
 
         if local_output != onchain_outcome.output {
@@ -1105,34 +1120,57 @@ where
                         .expect("did not return a player instance even though we created it for this round already")
             );
 
-            let (output, share) = if let Some(player_state) = player_state {
-                match player_state.finalize(logs, &Sequential) {
-                    Ok((new_output, share)) => {
-                        info!("DKG ceremony was a success");
-                        (new_output, state::ShareState::Plaintext(Some(share)))
+            let (output, share) = {
+                let player_outcome = player_state.and_then(|player| {
+                    info!("we were a player in the ceremony; finalizing share");
+                    // NOTE: this method will panic if the player lost state. There
+                    // is a strong assumption that if the player ACKed shares (so
+                    // that they are not revealed), that it must have the shares
+                    // available. Upon restart, the shares must be replayed against
+                    // the player state.
+                    match player.finalize(logs.clone(), &Sequential) {
+                        Ok((new_output, new_share)) => {
+                            info!("local DKG ceremony was a success");
+                            Some((new_output, state::ShareState::Plaintext(Some(new_share))))
+                        }
+                        Err(
+                            reason
+                            @ commonware_cryptography::bls12381::dkg::Error::MissingPlayerDealing,
+                        ) => {
+                            warn!(
+                                reason = %eyre::Report::new(reason),
+                                "missing critical DKG state to reconstruct a share in this epoch; has \
+                                consensus state been deleted or a node with the same identity started \
+                                without consensus state? Finalizing the current round as an observer \
+                                and will not have a share in the next epoch"
+                            );
+                            None
+                        }
+                        Err(error) => {
+                            warn!(
+                                error = %eyre::Report::new(error),
+                                "local DKG ceremony was a failure",
+                            );
+                            Some((state.output.clone(), state.share.clone()))
+                        }
                     }
-                    Err(error) => {
-                        warn!(
-                            error = %eyre::Report::new(error),
-                            "DKG ceremony was a failure",
-                        );
-                        (state.output.clone(), state.share.clone())
+                });
+
+                player_outcome.unwrap_or_else(move || {
+                    match observe::<_, _, N3f1>(round.info().clone(), logs, &Sequential) {
+                        Ok(output) => {
+                            info!("local DKG ceremony was a success");
+                            (output, state::ShareState::Plaintext(None))
+                        }
+                        Err(error) => {
+                            warn!(
+                                error = %eyre::Report::new(error),
+                                "local DKG ceremony was a failure",
+                            );
+                            (state.output.clone(), state.share.clone())
+                        }
                     }
-                }
-            } else {
-                match observe::<_, _, N3f1>(round.info().clone(), logs, &Sequential) {
-                    Ok(output) => {
-                        info!("DKG ceremony was a success");
-                        (output, state::ShareState::Plaintext(None))
-                    }
-                    Err(error) => {
-                        warn!(
-                            error = %eyre::Report::new(error),
-                            "DKG ceremony was a failure",
-                        );
-                        (state.output.clone(), state.share.clone())
-                    }
-                }
+                })
             };
 
             storage.cache_dkg_outcome(state.epoch, request.digest, output.clone(), share);
