@@ -406,8 +406,13 @@ fn single_node_recovers_after_finalizing_boundary() {
     .run()
 }
 
-#[test_traced]
+// #[test_traced]
+#[test]
 fn node_recovers_after_finalizing_boundary_four_validators() {
+    let _telemetry = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::DEBUG)
+        .with_test_writer()
+        .try_init();
     AssertNodeRecoversAfterFinalizingBlock {
         n_validators: 4,
         epoch_length: 30,
