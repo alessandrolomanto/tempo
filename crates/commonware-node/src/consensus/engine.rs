@@ -281,12 +281,6 @@ where
             },
         );
 
-        // The broadcast engine is created in run() after the peer_manager
-        // actor starts, so we can obtain a live peer_set_subscription.
-        let broadcast_public_key = self.signer.public_key();
-        let broadcast_mailbox_size = self.mailbox_size;
-        let broadcast_deque_size = self.deque_size;
-
         // XXX: All hard-coded values here are the same as prior to commonware
         // making the resolver configurable in
         // https://github.com/commonwarexyz/monorepo/commit/92870f39b4a9e64a28434b3729ebff5aba67fb4e
@@ -388,9 +382,9 @@ where
         Ok(Engine {
             context: ContextCell::new(context),
 
-            broadcast_public_key,
-            broadcast_mailbox_size,
-            broadcast_deque_size,
+            broadcast_public_key: self.signer.public_key(),
+            broadcast_mailbox_size: self.mailbox_size,
+            broadcast_deque_size: self.deque_size,
 
             dkg_manager,
             dkg_manager_mailbox,
