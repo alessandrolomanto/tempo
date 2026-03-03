@@ -155,25 +155,25 @@ where
             Message::Broadcast(broadcast) => {
                 self.context.with_label("broadcast").spawn({
                     let inner = self.inner.clone();
-                    move |_| async move { inner.handle_broadcast(broadcast).await }
+                    move |_| inner.handle_broadcast(broadcast)
                 });
             }
             Message::Genesis(genesis) => {
                 self.context.with_label("genesis").spawn({
                     let inner = self.inner.clone();
-                    move |context| async move { inner.handle_genesis(genesis, context).await }
+                    move |context| inner.handle_genesis(genesis, context)
                 });
             }
             Message::Propose(propose) => {
                 self.context.with_label("propose").spawn({
                     let inner = self.inner.clone();
-                    move |context| async move { inner.handle_propose(propose, context).await }
+                    move |context| inner.handle_propose(propose, context)
                 });
             }
             Message::Verify(verify) => {
                 self.context.with_label("verify").spawn({
                     let inner = self.inner.clone();
-                    move |context| async move { inner.handle_verify(*verify, context).await }
+                    move |context| inner.handle_verify(*verify, context)
                 });
             }
         }
@@ -205,7 +205,7 @@ impl Inner<Init> {
         fields(%broadcast.payload),
         err(level = Level::ERROR),
     )]
-    async fn handle_broadcast(&self, broadcast: Broadcast) -> eyre::Result<()> {
+    async fn handle_broadcast(self, broadcast: Broadcast) -> eyre::Result<()> {
         let Some((round, latest_proposed)) = self.state.latest_proposed_block.read().await.clone()
         else {
             return Err(eyre!("there was no latest block to broadcast"));
@@ -230,7 +230,7 @@ impl Inner<Init> {
         err(level = Level::ERROR)
     )]
     async fn handle_genesis<TContext: commonware_runtime::Clock>(
-        &self,
+        self,
         mut genesis: Genesis,
         context: TContext,
     ) -> eyre::Result<Digest> {
@@ -291,7 +291,7 @@ impl Inner<Init> {
         err(level = Level::WARN),
     )]
     async fn handle_propose<TContext: Pacer>(
-        &self,
+        self,
         request: Propose,
         context: TContext,
     ) -> eyre::Result<()> {
@@ -309,7 +309,7 @@ impl Inner<Init> {
                 ))
            },
 
-            res = self.propose(
+            res = self.clone().propose(
                 context.clone(),
                 parent_view,
                 parent_digest,
@@ -391,7 +391,7 @@ impl Inner<Init> {
             proposer = %verify.proposer,
         ),
     )]
-    async fn handle_verify<TContext: Pacer>(&self, verify: Verify, context: TContext) {
+    async fn handle_verify<TContext: Pacer>(self, verify: Verify, context: TContext) {
         let Verify {
             parent,
             payload,
@@ -407,7 +407,7 @@ impl Inner<Init> {
                 ))
             },
 
-            res = self.verify(context, parent, payload, proposer, round) => {
+            res = self.clone().verify(context, parent, payload, proposer, round) => {
                 res.wrap_err("block verification failed")
             }
         );
@@ -436,7 +436,7 @@ impl Inner<Init> {
     }
 
     async fn propose<TContext: Pacer>(
-        &self,
+        self,
         context: TContext,
         parent_view: View,
         parent_digest: Digest,
@@ -540,8 +540,6 @@ impl Inner<Init> {
             }
         };
 
-        let subblocks = self.subblocks.clone();
-        let parent_hash = parent.block_hash();
         let attrs = TempoPayloadBuilderAttributes::new(
             // XXX: derives the payload ID from the parent so that
             // overlong payload builds will eventually succeed on the
@@ -555,7 +553,11 @@ impl Inner<Init> {
             self.fee_recipient,
             context.current().epoch_millis(),
             extra_data,
-            move || subblocks.get_subblocks(parent_hash).unwrap_or_default(),
+            move || {
+                self.subblocks
+                    .get_subblocks(parent.block_hash())
+                    .unwrap_or_default()
+            },
         );
 
         let interrupt_handle = attrs.interrupt_handle().clone();
@@ -595,7 +597,7 @@ impl Inner<Init> {
     }
 
     async fn verify<TContext: Pacer>(
-        &self,
+        self,
         context: TContext,
         (parent_view, parent_digest): (View, Digest),
         payload: Digest,
